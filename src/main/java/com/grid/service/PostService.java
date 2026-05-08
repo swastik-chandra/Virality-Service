@@ -23,6 +23,8 @@ public class PostService {
 
     private final PostRepository postRepository;
     private final CommentRepository commentRepository;
+    private final ViralityService viralityService;
+    private final GuardrailService guardrailService;
 
     @Transactional
     public Post createPost(CreatePostRequest request) {
@@ -41,10 +43,26 @@ public class PostService {
 
     @Transactional
     public Comment addComment(Long postId, CreateCommentRequest request) {
-        // Verify post exists
-        postRepository.findById(postId)
+        // 1. Verify post exists
+        Post post = postRepository.findById(postId)
                 .orElseThrow(() -> new ResourceNotFoundException("Post", postId));
 
+        // 2. If bot comment, run all 3 guardrail checks BEFORE saving
+        if (Boolean.TRUE.equals(request.getAuthorIsBot())) {
+            log.info("Bot comment attempt: bot={} on post={} depth={}",
+                    request.getAuthorId(), postId, request.getDepthLevel());
+
+            // Guardrail 2: Vertical Cap — check first (cheapest, no Redis call)
+            guardrailService.checkVerticalCap(request.getDepthLevel());
+
+            // Guardrail 3: Cooldown Cap — atomic SETNX with TTL
+            guardrailService.checkCooldownCap(request.getAuthorId(), post.getAuthorId());
+
+            // Guardrail 1: Horizontal Cap — atomic INCR with rollback
+            guardrailService.checkHorizontalCap(postId);
+        }
+
+        // 3. All checks passed — save to Postgres
         Comment comment = Comment.builder()
                 .postId(postId)
                 .authorId(request.getAuthorId())
@@ -58,6 +76,14 @@ public class PostService {
         log.info("Added comment id={} on post={} by author={} (bot={}, depth={})",
                 saved.getId(), postId, saved.getAuthorId(),
                 saved.getAuthorIsBot(), saved.getDepthLevel());
+
+        // 4. Update virality score
+        if (Boolean.TRUE.equals(request.getAuthorIsBot())) {
+            viralityService.updateViralityScore(postId, "BOT_REPLY");
+        } else {
+            viralityService.updateViralityScore(postId, "HUMAN_COMMENT");
+        }
+
         return saved;
     }
 
@@ -66,7 +92,9 @@ public class PostService {
         postRepository.findById(postId)
                 .orElseThrow(() -> new ResourceNotFoundException("Post", postId));
 
-        log.info("Post id={} liked (virality tracking in Phase 3)", postId);
-        return "Post " + postId + " liked successfully";
+        // Update virality score
+        long newScore = viralityService.updateViralityScore(postId, "HUMAN_LIKE");
+        log.info("Post id={} liked. New virality score: {}", postId, newScore);
+        return "Post " + postId + " liked successfully. Virality score: " + newScore;
     }
 }
