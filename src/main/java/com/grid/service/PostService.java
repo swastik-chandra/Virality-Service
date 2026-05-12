@@ -7,9 +7,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.grid.dto.CreateCommentRequest;
 import com.grid.dto.CreatePostRequest;
+import com.grid.entity.Bot;
 import com.grid.entity.Comment;
 import com.grid.entity.Post;
 import com.grid.exception.ResourceNotFoundException;
+import com.grid.repository.BotRepository;
 import com.grid.repository.CommentRepository;
 import com.grid.repository.PostRepository;
 
@@ -23,8 +25,10 @@ public class PostService {
 
     private final PostRepository postRepository;
     private final CommentRepository commentRepository;
+    private final BotRepository botRepository;
     private final ViralityService viralityService;
     private final GuardrailService guardrailService;
+    private final NotificationService notificationService;
 
     @Transactional
     public Post createPost(CreatePostRequest request) {
@@ -80,6 +84,15 @@ public class PostService {
         // 4. Update virality score
         if (Boolean.TRUE.equals(request.getAuthorIsBot())) {
             viralityService.updateViralityScore(postId, "BOT_REPLY");
+
+            // 5. Notify the post owner (only if the post author is a human)
+            if (Boolean.FALSE.equals(post.getAuthorIsBot())) {
+                String botName = botRepository.findById(request.getAuthorId())
+                        .map(Bot::getName)
+                        .orElse("Bot " + request.getAuthorId());
+                String message = "Bot " + botName + " replied to your post";
+                notificationService.notifyUser(post.getAuthorId(), request.getAuthorId(), message);
+            }
         } else {
             viralityService.updateViralityScore(postId, "HUMAN_COMMENT");
         }
