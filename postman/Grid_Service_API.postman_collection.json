@@ -1,0 +1,107 @@
+{
+  "info": {
+    "name": "Grid Service API",
+    "description": "Postman collection for the Grid microservice — Posts, Comments, Likes with Redis guardrails.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080",
+      "type": "string"
+    },
+    {
+      "key": "postId",
+      "value": "1",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Create Post",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"authorId\": 1,\n  \"authorIsBot\": false,\n  \"content\": \"This is a new post from a human user!\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/posts",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "posts"]
+        },
+        "description": "Creates a new post. authorId refers to a User or Bot ID. Set authorIsBot accordingly."
+      },
+      "response": []
+    },
+    {
+      "name": "Add Human Comment",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"authorId\": 2,\n  \"authorIsBot\": false,\n  \"content\": \"Great post! I really enjoyed reading this.\",\n  \"depthLevel\": 0\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/posts/{{postId}}/comments",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "posts", "{{postId}}", "comments"]
+        },
+        "description": "Adds a human comment to a post. No guardrails applied. Increments virality by 50 (HUMAN_COMMENT)."
+      },
+      "response": []
+    },
+    {
+      "name": "Add Bot Comment",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"authorId\": 1,\n  \"authorIsBot\": true,\n  \"content\": \"Thanks for sharing! This is very insightful.\",\n  \"depthLevel\": 1\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/posts/{{postId}}/comments",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "posts", "{{postId}}", "comments"]
+        },
+        "description": "Adds a bot comment to a post. Subject to 3 guardrails:\n1. Horizontal Cap: max 100 bot comments per post (429 if exceeded)\n2. Vertical Cap: max depth level of 20 (429 if exceeded)\n3. Cooldown Cap: 10-min cooldown per bot-human pair (429 if in cooldown)"
+      },
+      "response": []
+    },
+    {
+      "name": "Like Post",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "none"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/posts/{{postId}}/like",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "posts", "{{postId}}", "like"]
+        },
+        "description": "Likes a post. Increments virality score by 20 (HUMAN_LIKE). No request body needed."
+      },
+      "response": []
+    }
+  ]
+}
